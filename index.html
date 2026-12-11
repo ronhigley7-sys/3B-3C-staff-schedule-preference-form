@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Schedule Preference Form</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f1f4f8;color:#111827}
+main{max-width:560px;margin:0 auto;padding:14px}h1{font-size:21px;color:#12355b;margin:6px 0}
+section{background:#fff;border-radius:10px;padding:12px 14px;margin:12px 0;box-shadow:0 1px 2px #0002}
+h2{font-size:15px;color:#12355b;margin:0 0 8px}.hint{font-size:13px;color:#4b5563;margin:0 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips label{border:1px solid #9ca3af;border-radius:20px;padding:8px 13px;cursor:pointer;font-size:15px}
+.chips input{position:absolute;opacity:0;width:1px;height:1px}.chips label:has(input:checked){background:#12355b;color:#fff;border-color:#12355b}
+.chips label:has(input:focus-visible){outline:3px solid #f59e0b}
+input[type=text],input[type=date],textarea,select{width:100%;font:inherit;padding:9px;border:1px solid #9ca3af;border-radius:7px;background:#fff;color:inherit}
+.range{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}.range select{grid-column:1/-1}.range span{font-size:12px;color:#4b5563}
+table{width:100%;border-collapse:collapse;font-size:12px;text-align:center}td,th{padding:3px 0}th:first-child,td:first-child{text-align:left;width:34%}
+table input{width:22px;height:22px}
+button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:13px;width:100%;background:#12355b;color:#fff;cursor:pointer}
+button.ghost{background:#fff;color:#12355b;border:1px solid #12355b;padding:9px;font-weight:600}
+#msg{font-weight:700;margin:10px 0;color:#b91c1c}[hidden]{display:none!important}
+</style></head><body><main>
+<h1>3B / 3C Schedule Preference Form</h1>
+<p id="state" class="hint" role="status">Loading your form…</p>
+<form id="f" hidden>
+<section><h2 id="who"></h2><p class="hint" id="due"></p>
+ <p class="hint">Unit</p><div class="chips" data-radio="unit" data-opts="3B|3C"></div>
+ <p class="hint">Role</p><div class="chips" data-radio="role" data-opts="RN|LPN|CA|UC"></div>
+ <p class="hint">Status</p><div class="chips" data-radio="status" data-opts="FT=Full-time|PT=Part-time|PD=Per diem"></div>
+ <p class="hint">FTE</p><input type="text" name="fte" inputmode="decimal" maxlength="8">
+ <p><label><input type="checkbox" name="meet"> <b>Please meet with me to fix an issue</b></label></p>
+ <input type="text" name="issue" placeholder="What needs fixing?" maxlength="300">
+</section>
+<section><h2>Shift</h2><p class="hint">I prefer</p><div class="chips" data-radio="shift" data-opts="DAY=Days|EVE=Evenings (CA)|NIGHT=Nights|ANY=No preference"></div>
+ <p class="hint">I can also work</p><div class="chips" data-check="can" data-opts="Days|Evenings|Nights"></div>
+ <p class="hint">If there is a need, are you willing to swap to day or night shift?</p><div class="chips" data-radio="swap" data-opts="DAY=Yes, to days|NIGHT=Yes, to nights|EITHER=Yes, either|NO=No"></div>
+ <p class="hint">CA shift length</p><div class="chips" data-radio="caLength" data-opts="8=8 hour|12=12 hour|EITHER=Either"></div></section>
+<section><h2>Weekends</h2><div class="chips" data-radio="weekend" data-opts="ODD=Odd weekends|EVEN=Even weekends|ONLY=Weekends only|NONE=No preference"></div>
+ <p class="hint">Only one weekend a month? Pick which:</p><div class="chips" data-radio="weekend" data-opts="W1=1st|W2=2nd|W3=3rd|W4=4th"></div></section>
+<section><h2>Days of the week (two-week pattern)</h2><table id="grid"></table>
+ <p><label><input type="checkbox" name="fixed"> I want this same pattern every schedule</label></p></section>
+<section><h2>Holidays</h2><p class="hint">You must work one winter and one summer holiday. Pick yours.</p>
+ <p class="hint">Winter (pick one)</p><div class="chips" data-radio="winter" data-opts="Thanksgiving|Christmas|New Year's"></div>
+ <p class="hint">Summer (pick one)</p><div class="chips" data-radio="summer" data-opts="Memorial Day|Juneteenth|July 4th|Labor Day"></div></section>
+<section><h2>Time off requests</h2><p class="hint">A request is not approved until your manager confirms it. For one day, fill in "From" only.</p>
+ <div id="timeOff"></div><button type="button" class="ghost" data-add="timeOff">+ Add time off</button></section>
+<section><h2>Leave alone / blocked dates</h2><p class="hint">Dates you do not want to be scheduled or changed.</p>
+ <div id="blocked"></div><button type="button" class="ghost" data-add="blocked">+ Add dates</button></section>
+<section><h2>Anything else</h2><textarea name="notes" rows="3" maxlength="800" placeholder="Please do not include medical details."></textarea>
+ <p class="hint">Type your name to sign</p><input type="text" name="signature" maxlength="80" required></section>
+<div id="msg" role="alert"></div><button id="send">Send to my manager</button>
+</form>
+</main>
+<script>
+var API = 'https://xnsdvdfceflmagfhpycw.supabase.co/functions/v1/pref-form';
+var T = (location.hash.match(/t=([0-9a-f-]{36})/i) || [])[1] || '';
+var DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+var f = document.getElementById('f'), stateEl = document.getElementById('state');
+function el(tag, props) { var e = document.createElement(tag); for (var k in props) e[k] = props[k]; return e; }
+document.querySelectorAll('[data-opts]').forEach(function (box) {
+  var radio = box.dataset.radio, name = radio || box.dataset.check;
+  box.dataset.opts.split('|').forEach(function (o) {
+    var p = o.split('='), l = el('label'), i = el('input', { type: radio ? 'radio' : 'checkbox', name: name, value: p[0] });
+    l.append(i, p[1] || p[0]); box.append(l);
+  });
+});
+var grid = document.getElementById('grid'), head = grid.insertRow();
+head.append(el('th')); DAYS.forEach(function (d) { head.append(el('th', { textContent: d })); });
+[['want1','Wk 1: want'],['off1','Wk 1: prefer off'],['want2','Wk 2: want'],['off2','Wk 2: prefer off']].forEach(function (r) {
+  var row = grid.insertRow(); row.insertCell().textContent = r[1];
+  DAYS.forEach(function (d) { var i = el('input', { type: 'checkbox', name: r[0], value: d }); i.setAttribute('aria-label', r[1] + ' ' + d); row.insertCell().append(i); });
+});
+function addRange(id) {
+  var host = document.getElementById(id); if (host.children.length >= 8) return;
+  var d = el('div', { className: 'range' });
+  ['From','To'].forEach(function (t) { var l = el('label'); l.append(el('span', { textContent: t }), el('input', { type: 'date', className: t.toLowerCase() })); d.append(l); });
+  if (id === 'timeOff') { var s = el('select'); s.setAttribute('aria-label','Type'); [['VAC','Vacation / PTO'],['EDU','Education'],['OTH','Other']].forEach(function (o) { s.add(new Option(o[1], o[0])); }); d.append(s); }
+  host.append(d);
+}
+addRange('timeOff'); addRange('blocked');
+document.querySelectorAll('[data-add]').forEach(function (b) { b.onclick = function () { addRange(b.dataset.add); }; });
+
+function one(n) { var i = f.querySelector('[name="' + n + '"]:checked'); return i ? i.value : ''; }
+function many(n) { return Array.from(f.querySelectorAll('[name="' + n + '"]:checked'), function (i) { return i.value; }); }
+function ranges(id) {
+  return Array.from(document.getElementById(id).children, function (d) {
+    var s = d.querySelector('select');
+    return { from: d.querySelector('.from').value, to: d.querySelector('.to').value, type: s ? s.value : 'OTH' };
+  }).filter(function (r) { return r.from || r.to; });
+}
+function nice(d) { return d ? new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''; }
+function preset(n, v) { var i = v && f.querySelector('[name="' + n + '"][value="' + v + '"]'); if (i) i.checked = true; }
+
+if (!T) stateEl.textContent = 'Open this form with the personal link your manager sent you.';
+else fetch(API + '?t=' + T).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error); return j; }); }).then(function (w) {
+  document.getElementById('who').textContent = w.name;
+  document.getElementById('due').textContent = [w.period_start ? 'Schedule starting ' + nice(w.period_start) : '', w.return_by ? 'Return by ' + nice(w.return_by) : ''].filter(Boolean).join(' · ');
+  preset('role', w.role); preset('status', w.status); f.elements.fte.value = w.fte || '';
+  stateEl.textContent = w.lastSent ? 'You already sent this form. Sending again replaces your earlier answers.' : '';
+  f.hidden = false;
+}).catch(function (e) { stateEl.textContent = e.message && e.message !== 'Failed to fetch' ? e.message : 'Could not load the form. Check your connection and reopen the link.'; });
+
+f.onsubmit = function (ev) {
+  ev.preventDefault();
+  var msg = document.getElementById('msg'), btn = document.getElementById('send');
+  var off = ranges('timeOff'), bl = ranges('blocked');
+  if (off.concat(bl).some(function (r) { return !r.from || (r.to && r.to < r.from); })) { msg.textContent = 'Check your dates: each needs a "From", and "To" cannot be earlier.'; return; }
+  if (!one('winter') || !one('summer')) { msg.textContent = 'Pick one winter and one summer holiday.'; return; }
+  var a = { unit: one('unit'), role: one('role'), status: one('status'), fte: f.elements.fte.value, meet: f.elements.meet.checked, issue: f.elements.issue.value,
+    shift: one('shift'), can: many('can'), swap: one('swap'), caLength: one('caLength'), weekend: one('weekend'), want1: many('want1'), off1: many('off1'), want2: many('want2'), off2: many('off2'),
+    fixed: f.elements.fixed.checked, winter: one('winter'), summer: one('summer'), timeOff: off, blocked: bl, notes: f.elements.notes.value, signature: f.elements.signature.value };
+  btn.disabled = true; msg.textContent = '';
+  fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: T, answers: a }) })
+    .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error); }); })
+    .then(function () { f.hidden = true; stateEl.textContent = 'Sent. Your manager has your preferences. You can close this page.'; window.scrollTo(0, 0); })
+    .catch(function (e) { btn.disabled = false; msg.textContent = 'Not sent: ' + (e.message === 'Failed to fetch' ? 'no connection' : e.message); });
+};
+</script></body></html>
